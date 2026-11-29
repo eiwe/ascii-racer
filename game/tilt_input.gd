@@ -14,8 +14,16 @@
 ## On the desktop (`--mobile`) the pointer's x position, or the left stick
 ## when it is moved, stands in for the roll (+-SIM_RANGE_DEG) and goes through
 ## the same filter and shaping. On a phone a moved gamepad stick wins over tilt.
+##
+## The level display's roll (display_roll) has its own faster gravity filter;
+## on a phone, once LevelFusion has found the gyroscope's axis and sign, it is
+## the gyro-fused roll predicted `display_lead` ahead instead, evaluated per
+## rendered frame just before the renderer turns the picture (and written to
+## `renderer.level_angle` there while the level display is on).
 class_name TiltInput
 extends Node
+
+const LevelFusion := preload("res://game/level_fusion.gd")
 
 const DEAD_ZONE_DEG: float = 1.5
 const FULL_LOCK_DEG: float = 30.0
@@ -25,6 +33,10 @@ const FILTER_RATE: float = 18.0
 ## Roll fades out between these lengths of gravity in the screen plane (m/s^2):
 ## a phone lying flat has none there.
 const UPRIGHT_FADE: Vector2 = Vector2(1.0, 3.5)
+## The level display's own fade (m/s^2 in the screen plane): full up to a phone
+## leaned back about 80 degrees from upright, gone at about 86.5 (the steering's
+## fade starts at 69 and has gone at 84, which turned the picture too little).
+const DISPLAY_FADE: Vector2 = Vector2(0.6, 1.7)
 const SIM_RANGE_DEG: float = 40.0
 ## Low-pass rate (1/s) of the display roll's gravity vector. A hand trajectory
 ## (0 to 25 deg in 0.25 s, a 2 Hz +-10 deg slalom, 0.2 deg rms sensor noise at
@@ -45,8 +57,16 @@ var roll: float = 0.0
 var steer: float = 0.0
 ## The roll for the level display (radians, positive = right side down, after
 ## `flip`): its own faster low-pass (DISPLAY_RATE, chosen by simulation; the
-## accelerometer fallback keeps FILTER_RATE), no dead zone, the same flat-phone fade.
+## accelerometer fallback keeps FILTER_RATE), no dead zone, its own flat-phone
+## fade (DISPLAY_FADE); gyro-fused on a phone once the gyroscope is found.
 var display_roll: float = 0.0
+## The level display's prediction lead (s), from the LEVEL DISPLAY setting.
+var display_lead: float = Mobile.LEVEL_LEAD_DEFAULT_MS / 1000.0
+## Set by Game: while its level_max > 0, display_roll goes to its level_angle
+## every frame, as late as possible before the draw.
+var renderer: AsciiRenderer
+## The gyroscope fusion for the display (phone only; idle elsewhere).
+var fusion := LevelFusion.new()
 ## Roll for full lock (the pause menu's SENSITIVITY: FULL_LOCK_DEG / sensitivity).
 var full_lock_deg: float = FULL_LOCK_DEG
 ## Where the roll came from: "sensor", "accelerometer", "none", "pad", "pointer", "test".
@@ -57,10 +77,13 @@ var test_roll_deg: float = NAN
 var _g := Vector3(0.0, -9.8, 0.0)
 var _gd := Vector3(0.0, -9.8, 0.0)
 var _holding: bool = false
+var _gravity_display: float = 0.0 # the gravity-only display roll, unflipped
+var _gf := Vector3(0.0, -9.8, 0.0) # gravity for the fused roll's fade
 
 
 func _ready() -> void:
 	process_physics_priority = -100 # before the car reads its inputs
+	process_priority = 999 # after game code and the cameras, before the renderer (1000)
 
 
 func _physics_process(delta: float) -> void:
@@ -72,9 +95,28 @@ func _physics_process(delta: float) -> void:
 	steer = shape(roll, full_lock_deg)
 	var rate := FILTER_RATE if source == "accelerometer" else DISPLAY_RATE
 	_gd = _gd.lerp(raw, 1.0 - exp(-rate * delta))
-	var rd := atan2(_gd.x, -_gd.y) * smoothstep(UPRIGHT_FADE.x, UPRIGHT_FADE.y, Vector2(_gd.x, _gd.y).length())
-	display_roll = -rd if flip else rd
+	_gravity_display = atan2(_gd.x, -_gd.y) * smoothstep(DISPLAY_FADE.x, DISPLAY_FADE.y, Vector2(_gd.x, _gd.y).length())
+	_set_display()
 	_apply()
+
+
+## Per rendered frame: the gyro fusion (phone only), then the display roll
+## into the renderer while the level display is on.
+func _process(delta: float) -> void:
+	if Mobile.device() and is_nan(test_roll_deg):
+		var g := Input.get_gravity()
+		if g.length() >= 1.0:
+			_gf = _gf.lerp(g, 1.0 - exp(-DISPLAY_RATE * delta))
+			fusion.update(g, Input.get_gyroscope(), delta)
+	_set_display()
+	if renderer != null and renderer.level_max > 0.0:
+		renderer.level_angle = display_roll
+
+
+func _set_display() -> void:
+	var fade := smoothstep(DISPLAY_FADE.x, DISPLAY_FADE.y, Vector2(_gf.x, _gf.y).length())
+	var rd := fusion.display(_gravity_display, display_lead, fade)
+	display_roll = -rd if flip else rd
 
 
 ## Steering for a roll (radians): zero inside the dead zone, full at FULL_LOCK_DEG.

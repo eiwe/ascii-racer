@@ -683,6 +683,7 @@ func _setup_mobile() -> void:
 	tilt.name = "TiltInput"
 	tilt.car = car
 	tilt.flip = bool(audio.phone_get("flip", false))
+	tilt.renderer = renderer
 	add_child(tilt)
 	touch = TouchControls.new()
 	touch.name = "TouchControls"
@@ -697,12 +698,15 @@ func _setup_mobile() -> void:
 	touch.assist = phone_assist
 
 
-## Phone: the level display (pause menu LEVEL DISPLAY, saved, on by default)
-## while a race is on screen; off in the reel and the level select.
+## Phone: the level display (pause menu LEVEL DISPLAY: OFF or its lead, saved,
+## on by default) while a race is on screen; off in the reel and the level select.
 func update_level() -> void:
 	if tilt == null:
 		return
-	var on := bool(audio.phone_get("level", true)) and phone_controls() == "tilt" and in_race()
+	var lead := Mobile.level_lead_ms(audio.phone_get("level", true))
+	if lead >= 0:
+		tilt.display_lead = lead / 1000.0
+	var on := lead >= 0 and phone_controls() == "tilt" and in_race()
 	renderer.level_max = deg_to_rad(Mobile.level_max_deg()) if on else 0.0
 	renderer.level_angle = tilt.display_roll if on else 0.0
 

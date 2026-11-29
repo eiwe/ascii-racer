@@ -5903,10 +5903,13 @@ func _test_mobile_level() -> void:
 	for chase: bool in [true, false]:
 		game.set_chase_view(chase)
 		await _place_on_track(30.0, 0.0, 8.0)
-		for deg: float in [0.0, 10.0, 20.0, 30.0, 40.0]:
+		for deg: float in [0.0, 5.0, 10.0, 20.0, 30.0, 40.0]:
 			tl.test_roll_deg = deg
 			await _frames(45)
 			await _shot_full("%s_%s_roll%02d.png" % [tag, "chase" if chase else "iso", roundi(deg)])
+			if chase:
+				# The raw frame too, for measuring the horizon (no buttons or HUD over it).
+				renderer.get_output_image().save_png(out_dir.path_join("%s_chase_out_roll%02d.png" % [tag, roundi(deg)]))
 	# Glyph crops (3x, nearest) at 10 and 30 deg from the middle of the picture.
 	game.set_chase_view(true)
 	for deg: float in [10.0, 30.0]:
@@ -5938,31 +5941,62 @@ func _test_mobile_level() -> void:
 	var pitch_px := 0.0
 	if ys.size() > 1:
 		pitch_px = float(ys[1] - ys[0]) * renderer.pitch.y * get_viewport().get_visible_rect().size.y / float(renderer.output_size.y)
-	# The LEVEL DISPLAY row by tap: off, saved; on again.
-	var lvl_px := Vector2.ZERO
-	var cell_w := Vector2(renderer.pitch) * get_viewport().get_visible_rect().size / Vector2(renderer.output_size)
+	# The LEVEL DISPLAY row by tap (OFF and the lead steps): the left half of
+	# the value down to OFF, saved; the right half up again.
+	var lvl_at := func(right: bool) -> Vector2:
+		# (the page's own glyph size: page 2 has more rows, smaller glyphs)
+		var cell_w := Vector2(renderer.pitch) * get_viewport().get_visible_rect().size / Vector2(renderer.output_size)
+		for h: Array in pm._hits:
+			if pm.items[h[1]] == PauseMenu.Item.LEVEL:
+				var hr: Rect2i = h[0]
+				var txt_w := ("< %s >" % pm.phone_value(PauseMenu.Item.LEVEL)).length()
+				return Vector2((int(h[2]) + (txt_w - 1 if right else 1)) * cell_w.x, (hr.position.y + 0.5) * cell_w.y)
+		return Vector2.ZERO
+	pm.set_page(2) # FLIP STEERING and LEVEL DISPLAY are on page 2
+	await _frames(10)
 	for h: Array in pm._hits:
 		if pm.items[h[1]] == PauseMenu.Item.LEVEL:
-			var hr: Rect2i = h[0]
-			lvl_px = Vector2((int(h[2]) + 6) * cell_w.x, (hr.position.y + 0.5) * cell_w.y)
-	_mouse(lvl_px, true)
-	_mouse(lvl_px, false)
-	await _frames(5)
+			pm.selected = h[1] # its note shows while selected
+	await _frames(10)
+	await _shot_full("%s_pause_page2_level.png" % tag)
+	var steps := PackedStringArray([pm.phone_value(PauseMenu.Item.LEVEL)])
+	for i in 8:
+		if pm.phone_value(PauseMenu.Item.LEVEL) == "OFF":
+			break
+		var px: Vector2 = lvl_at.call(false)
+		_mouse(px, true)
+		_mouse(px, false)
+		await _frames(5)
+		steps.append(pm.phone_value(PauseMenu.Item.LEVEL))
 	var off_state := "level %s, renderer max %.2f, active %s" % [au.phone_get("level", true), renderer.level_max, renderer.level_active]
 	pm.close()
 	await _frames(5)
 	var saved := FileAccess.get_file_as_string(au.settings_path)
 	var saved_off := saved.contains("level=false")
 	pm.open(false)
+	pm.set_page(2)
 	await _frames(40)
-	_mouse(lvl_px, true)
-	_mouse(lvl_px, false)
+	var on_px: Vector2 = lvl_at.call(true)
+	_mouse(on_px, true)
+	_mouse(on_px, false)
 	await _frames(5)
-	var on_state := "level %s, active %s" % [au.phone_get("level", true), renderer.level_active]
+	var on_state := "level %s (%s), active %s, lead %.0f ms" % [au.phone_get("level", true), pm.phone_value(PauseMenu.Item.LEVEL), renderer.level_active, tl.display_lead * 1000.0]
+	for i in 2:
+		_mouse(on_px, true)
+		_mouse(on_px, false)
+		await _frames(5)
+	var up_state := "two more: %s, lead %.0f ms, note \"%s\"" % [pm.phone_value(PauseMenu.Item.LEVEL), tl.display_lead * 1000.0, pm.phone_note(PauseMenu.Item.LEVEL)]
 	pm.close()
 	await _frames(5)
-	var t_line := "menu: %d items, glyphs %d px open, row pitch %.0f px at %d high; LEVEL tap: %s; saved level=false %s; tap again: %s" % [
-		pm.items.size(), game.default_glyph_px(), pitch_px, get_window().size.y, off_state, saved_off, on_state]
+	var saved2 := FileAccess.get_file_as_string(au.settings_path)
+	var saved_ms := saved2.contains("level=%d" % roundi(tl.display_lead * 1000.0))
+	var maps := "saved true -> %d, false -> %d, 50 -> %d, 1000 -> %d" % [Mobile.level_lead_ms(true), Mobile.level_lead_ms(false),
+		Mobile.level_lead_ms(50), Mobile.level_lead_ms(1000)]
+	au.phone_set("level", true) # back to the default
+	game.update_level()
+	var t_line := "menu: %d items, glyphs %d px open, row pitch %.0f px at %d high; LEVEL taps on the left: %s; %s; saved level=false %s; tap on the right: %s; %s, saved %s; %s; gyro (desktop: none): has %s, locked %s" % [
+		pm.items.size(), game.default_glyph_px(), pitch_px, get_window().size.y, " -> ".join(steps), off_state, saved_off, on_state, up_state, saved_ms, maps,
+		tl.fusion.has_gyro, tl.fusion.locked]
 	log_line("  " + t_line)
 	_m["level menu"] = t_line
 	# Frame time, vsync off: level off, then on.

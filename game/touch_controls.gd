@@ -1,10 +1,10 @@
 ## Touch controls while driving (phone only), in one of four schemes (the pause
 ## menu's CONTROLS, saved as [phone] controls):
 ##
-## - BUTTONS (default): `<` `>` bottom left for the left thumb, BRAKE and NITRO
-##   bottom right. The steer buttons go through the car's key path (as A / D,
-##   including the slower turn-in at speed); a finger sliding from one to the
-##   other switches direction; both held = straight.
+## - BUTTONS: `<` `>` bottom left for the left thumb, NITRO and BRAKE bottom
+##   right (BRAKE at the outer edge). The steer buttons go through the car's
+##   key path (as A / D, including the slower turn-in at speed); a finger
+##   sliding from one to the other switches direction; both held = straight.
 ## - SLIDER: the left thumb lands anywhere in the left half and slides;
 ##   steering is proportional to the distance from where it landed (analogue,
 ##   the stick path), full at SLIDER_TRAVEL x window height, with a small dead
@@ -97,8 +97,9 @@ func rects() -> Dictionary:
 		r["nitro"] = Rect2(Vector2(safe.get_center().x - ss.x * 0.5, _bar_top() - m * 0.5 - ss.y), ss)
 		r["divider"] = Rect2(Vector2(safe.get_center().x, safe.position.y), Vector2(1.0, safe.size.y))
 		return r
-	r["nitro"] = Rect2(Vector2(safe.end.x - m - bs.x, bottom), bs)
-	r["brake"] = Rect2(Vector2(safe.end.x - m - 2.0 * bs.x - g, bottom), bs)
+	# NITRO inside, BRAKE at the outer edge (the same place in every scheme that has both).
+	r["brake"] = Rect2(Vector2(safe.end.x - m - bs.x, bottom), bs)
+	r["nitro"] = Rect2(Vector2(safe.end.x - m - 2.0 * bs.x - g, bottom), bs)
 	if scheme == "buttons":
 		r["left"] = Rect2(Vector2(safe.position.x + m, bottom), bs)
 		r["right"] = Rect2(Vector2(safe.position.x + m + bs.x + g, bottom), bs)

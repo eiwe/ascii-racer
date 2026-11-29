@@ -380,7 +380,9 @@ func phone_get(key: String, default: Variant) -> Variant:
 
 
 func phone_set(key: String, value: Variant) -> void:
-	if phone.get(key) != value:
+	var old: Variant = phone.get(key)
+	# A bool against a number is a change (comparing them would be an error).
+	if (old is bool) != (value is bool) or old != value:
 		phone[key] = value
 		dirty = true
 

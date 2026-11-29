@@ -321,7 +321,7 @@ func _move(dir: Vector2i) -> void:
 		Item.CORNER:
 			audio.phone_set("corner_speed", Mobile.step_value(float(audio.phone_get("corner_speed", Mobile.CORNER_SPEED_DEFAULT)), dir.x, Mobile.CORNER_SPEED_RANGE))
 		Item.LEVEL:
-			audio.phone_set("level", not bool(audio.phone_get("level", true)))
+			audio.phone_set("level", Mobile.level_step(audio.phone_get("level", true), dir.x))
 			if game.has_method("update_level"):
 				game.update_level()
 		Item.FLIP:
@@ -518,7 +518,8 @@ func phone_value(it: int) -> String:
 		Item.FLIP:
 			return "ON" if bool(audio.phone_get("flip", false)) else "OFF"
 		Item.LEVEL:
-			return "ON" if bool(audio.phone_get("level", true)) else "OFF"
+			var lead := Mobile.level_lead_ms(audio.phone_get("level", true))
+			return "OFF" if lead < 0 else "%d MS" % lead
 		Item.CONTROLS:
 			return String(audio.phone_get("controls", Mobile.CONTROLS[0])).to_upper()
 		Item.SENS:
@@ -546,7 +547,12 @@ func phone_note(it: int) -> String:
 		Item.FLIP:
 			return "if tilting right steers left"
 		Item.LEVEL:
-			return "the picture stays level as you tilt"
+			if Mobile.level_lead_ms(audio.phone_get("level", true)) < 0:
+				return "the picture stays level as you tilt"
+			var t: TiltInput = game.get("tilt")
+			if t != null and t.fusion.locked:
+				return "raise if it trails, lower if it overshoots"
+			return "no gyro yet: tilt to and fro"
 		Item.SENS:
 			return "tilt: full lock at %.0f deg" % (TiltInput.FULL_LOCK_DEG / float(audio.phone_get("sens_tilt", Mobile.SENSITIVITY_DEFAULT))) \
 				if audio.phone_get("controls", Mobile.CONTROLS[0]) == "tilt" else "higher = less thumb travel"

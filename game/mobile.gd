@@ -17,6 +17,12 @@ const UI_REF_HEIGHT: float = 420.0
 ## Level display: the largest turn of the picture (degrees); beyond it the
 ## picture turns with the phone. `-- --levelmax=<deg>` overrides it (tests).
 const LEVEL_MAX_DEG: float = 30.0
+## Level display: its prediction lead steps (ms; the pause menu's LEVEL DISPLAY
+## row is OFF or one of these, saved as [phone] level = false or the ms) and the
+## default, which a saved `level = true` from before the steps also means. The
+## lead only acts once the gyroscope is found (LevelFusion).
+const LEVEL_LEADS_MS: PackedInt32Array = [0, 20, 40, 60, 80, 100]
+const LEVEL_LEAD_DEFAULT_MS: int = 60
 ## Touch steering schemes (the pause menu's CONTROLS, [phone] controls), in
 ## menu order; the first is the default.
 const CONTROLS: PackedStringArray = ["slider", "buttons", "split", "tilt"]
@@ -44,6 +50,32 @@ static func level_max_deg() -> float:
 		if arg.begins_with("--levelmax="):
 			return arg.trim_prefix("--levelmax=").to_float()
 	return LEVEL_MAX_DEG
+
+
+## The level display's lead (ms) from its saved value: -1 = OFF (false), the
+## default for true (the setting before the lead steps) or anything unknown,
+## else the nearest step.
+static func level_lead_ms(saved: Variant) -> int:
+	if saved is bool:
+		return LEVEL_LEAD_DEFAULT_MS if saved else -1
+	if saved is int or saved is float:
+		if float(saved) < 0.0:
+			return -1
+		var best := LEVEL_LEADS_MS[0]
+		for s in LEVEL_LEADS_MS:
+			if absf(s - float(saved)) < absf(best - float(saved)):
+				best = s
+		return best
+	return LEVEL_LEAD_DEFAULT_MS
+
+
+## The LEVEL DISPLAY row stepped by `dir` through OFF and the lead steps (wraps).
+## Returns what to save: false for OFF, else the lead in ms.
+static func level_step(saved: Variant, dir: int) -> Variant:
+	var n := LEVEL_LEADS_MS.size() + 1 # OFF, then the steps
+	var i := LEVEL_LEADS_MS.find(level_lead_ms(saved)) + 1 # OFF (-1) -> 0
+	i = posmod(i + dir, n)
+	return false if i == 0 else LEVEL_LEADS_MS[i - 1]
 
 static var _active: int = -1
 

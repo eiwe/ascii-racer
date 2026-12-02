@@ -68,6 +68,8 @@ func _place(delta: float) -> void:
 		look_at(_aim, Vector3.UP)
 	var d := pos.distance_to(car)
 	fov = lerpf(fov_near, fov_far, clampf((d - fov_range.x) / (fov_range.y - fov_range.x), 0.0, 1.0))
+	# Phone, window narrower than 16:9: as much to the sides as at 16:9 (1 elsewhere).
+	fov = Mobile.widen_fov(fov, Mobile.view_widen(self))
 
 
 ## Distance from the camera to the car.

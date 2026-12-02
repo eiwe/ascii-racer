@@ -140,6 +140,8 @@ func _process(delta: float) -> void:
 
 	var t := clampf(target.linear_velocity.length() / maxf(target.top_speed, 0.1), 0.0, 1.0)
 	fov = lerpf(fov_slow, fov_fast, t) + nitro_fov_kick * target.nitro_level
+	# Phone, window narrower than 16:9: as much to the sides as at 16:9 (1 elsewhere).
+	fov = Mobile.widen_fov(fov, Mobile.view_widen(self))
 	_place(delta)
 
 

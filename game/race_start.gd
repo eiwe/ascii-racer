@@ -219,7 +219,9 @@ func _draw() -> void:
 	if ov == null or ov.cols < 20 or ov.rows < 10:
 		return
 	r.overlay_enabled = true
-	var ry := maxi(2, roundi(ov.rows * 0.045))
+	# Sized on the phone's layout rows (Mobile.layout_share: all rows except on
+	# a phone window narrower than 16:9).
+	var ry := maxi(2, roundi(ov.rows * Mobile.layout_share(self) * 0.045))
 	var aspect := float(r.pitch.y) / float(r.pitch.x)
 	var rx := maxf(2.0, ry * aspect)
 	var gap := maxf(2.0, rx * 0.5)

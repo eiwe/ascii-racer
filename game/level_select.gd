@@ -511,7 +511,8 @@ func _layout(cols: int, rows: int) -> Dictionary:
 		x += widths[i] + (gap if strip_mini else 6)
 	l.strip = {"mini": strip_mini, "y": strip_y, "h": strip_h, "texts": texts, "rects": rects}
 	# Arrows: big, at the sides, centred on the free area.
-	var k := maxi(1, rows / 24) if big else 1
+	# (On a phone window narrower than 16:9, by its layout rows: Mobile.layout_share.)
+	var k := maxi(1, roundi(rows * Mobile.layout_share(self)) / 24) if big else 1
 	var apix := Vector2i(2 * k, k) if big else Vector2i.ONE
 	var aw := AsciiLogo.mini_width("<", apix, 0)
 	var ah := 5 * apix.y

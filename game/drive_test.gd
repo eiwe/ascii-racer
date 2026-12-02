@@ -6168,7 +6168,7 @@ func _test_mobile_controls() -> void:
 	await _frames(3)
 	r = tc.rects()
 	out = PackedStringArray()
-	var travel := TouchControls.SLIDER_TRAVEL * get_viewport().get_visible_rect().size.y
+	var travel := TouchControls.SLIDER_TRAVEL * Mobile.layout_height(get_viewport().get_visible_rect().size) # the window height at 16:9 and wider
 	var o := Vector2((r.zone as Rect2).position.x + (r.zone as Rect2).size.x * 0.5, (r.zone as Rect2).get_center().y)
 	await _place(pad, east, 2.0)
 	_touch(0, o, true)

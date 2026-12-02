@@ -7,7 +7,7 @@
 ##   sliding from one to the other switches direction; both held = straight.
 ## - SLIDER: the left thumb lands anywhere in the left half and slides;
 ##   steering is proportional to the distance from where it landed (analogue,
-##   the stick path), full at SLIDER_TRAVEL x window height, with a small dead
+##   the stick path), full at SLIDER_TRAVEL x layout height, with a small dead
 ##   zone and a curve; past full travel the origin follows the thumb. BRAKE and
 ##   NITRO as in BUTTONS.
 ## - SPLIT: holding the left half steers left, the right half right (key path);
@@ -17,8 +17,11 @@
 ##
 ## Every scheme: a small pause button top right; throttle automatic whenever
 ## the race is live (lights out, not paused, the player driving) and brake is
-## not held. All inside the safe area, sized from its height, in plain outlines
-## and the HUD font. Fingers are tracked by touch index, so steering, BRAKE and
+## not held. All inside the safe area, sized from its height (at most the
+## layout height, Mobile.layout_height), in plain outlines and the HUD font.
+## On a window narrower than 16:9 (an unfolded foldable, a tablet) the buttons
+## keep a 16:9 phone's size and the bottom row is raised by half the extra
+## height, toward where thumbs rest when holding a large screen by its sides. Fingers are tracked by touch index, so steering, BRAKE and
 ## NITRO work together. Keyboard and gamepad keep working alongside.
 class_name TouchControls
 extends CanvasLayer
@@ -35,7 +38,7 @@ const SMALL_SIZE: Vector2 = Vector2(0.24, 0.14)
 const PAUSE_SIZE: float = 0.12
 const MARGIN: float = 0.04
 const GAP: float = 0.025
-## SLIDER: full lock at this travel (x window height), the dead zone (share of
+## SLIDER: full lock at this travel (x the layout height), the dead zone (share of
 ## the travel) and the curve: wheel = sign * amount^SLIDER_EXPONENT.
 const SLIDER_TRAVEL: float = 0.32
 const SLIDER_DEAD: float = 0.05
@@ -84,26 +87,39 @@ func _ready() -> void:
 ## "zone": SLIDER's landing area; "divider": SPLIT's middle x, as a thin rect).
 func rects() -> Dictionary:
 	var vp := _view.get_viewport()
-	var safe := Mobile.safe_rect(vp)
-	var h := safe.size.y
+	return layout(Mobile.safe_rect(vp), vp.get_visible_rect().size, scheme,
+		_bar_top() if scheme == "split" else 0.0)
+
+
+## The band the controls are sized on: the safe area's full width, its height
+## at most the layout height, centred in it (the whole safe area at 16:9 and wider).
+static func band(safe: Rect2, win: Vector2) -> Rect2:
+	var h := minf(safe.size.y, Mobile.layout_height(win))
+	return Rect2(safe.position.x, safe.position.y + (safe.size.y - h) * 0.5, safe.size.x, h)
+
+
+## rects() for a safe area, window size, scheme and (SPLIT) the nitro bar's top.
+static func layout(safe: Rect2, win: Vector2, scheme_name: String, bar_top: float) -> Dictionary:
+	var h := minf(safe.size.y, Mobile.layout_height(win))
+	var lift := (safe.size.y - h) * 0.5 # 0 at 16:9 and wider
 	var m := h * MARGIN
 	var g := h * GAP
 	var bs := Vector2(h * BUTTON_SIZE.x, h * BUTTON_SIZE.y)
 	var ps := h * PAUSE_SIZE
-	var bottom := safe.end.y - m - bs.y
+	var bottom := safe.end.y - lift - m - bs.y
 	var r := {"pause": Rect2(Vector2(safe.end.x - m - ps, safe.position.y + m), Vector2(ps, ps))}
-	if scheme == "split":
+	if scheme_name == "split":
 		var ss := Vector2(h * SMALL_SIZE.x, h * SMALL_SIZE.y)
-		r["nitro"] = Rect2(Vector2(safe.get_center().x - ss.x * 0.5, _bar_top() - m * 0.5 - ss.y), ss)
+		r["nitro"] = Rect2(Vector2(safe.get_center().x - ss.x * 0.5, bar_top - m * 0.5 - ss.y), ss)
 		r["divider"] = Rect2(Vector2(safe.get_center().x, safe.position.y), Vector2(1.0, safe.size.y))
 		return r
 	# NITRO inside, BRAKE at the outer edge (the same place in every scheme that has both).
 	r["brake"] = Rect2(Vector2(safe.end.x - m - bs.x, bottom), bs)
 	r["nitro"] = Rect2(Vector2(safe.end.x - m - 2.0 * bs.x - g, bottom), bs)
-	if scheme == "buttons":
+	if scheme_name == "buttons":
 		r["left"] = Rect2(Vector2(safe.position.x + m, bottom), bs)
 		r["right"] = Rect2(Vector2(safe.position.x + m + bs.x + g, bottom), bs)
-	elif scheme == "slider":
+	elif scheme_name == "slider":
 		r["zone"] = Rect2(safe.position, Vector2(safe.size.x * 0.5, safe.size.y))
 	return r
 
@@ -232,7 +248,7 @@ static func slider_shape(dx: float, travel: float) -> float:
 
 
 func _travel() -> float:
-	return SLIDER_TRAVEL / maxf(slider_sensitivity, 0.01) * _view.get_viewport().get_visible_rect().size.y
+	return SLIDER_TRAVEL / maxf(slider_sensitivity, 0.01) * Mobile.layout_height(_view.get_viewport().get_visible_rect().size)
 
 
 ## SLIDER's travel to full lock in viewport pixels (with its sensitivity).
@@ -319,17 +335,21 @@ func _draw_controls() -> void:
 	_button(r.pause, "||", INK, held.has("pause"))
 	if scheme == "slider":
 		if slider_f.is_empty():
-			_hint(r.zone, "slide to steer")
+			var vp := _view.get_viewport()
+			var b := band(Mobile.safe_rect(vp), vp.get_visible_rect().size)
+			var z: Rect2 = r.zone
+			_hint(Rect2(z.position.x, b.position.y, z.size.x, b.size.y), "slide to steer")
 		else:
 			_slider(slider_f)
 	elif scheme == "split":
 		var x: float = (r.divider as Rect2).position.x
-		var top: float = (r.divider as Rect2).position.y
-		var hh: float = (r.divider as Rect2).size.y
+		var safe := Mobile.safe_rect(_view.get_viewport())
+		var b := band(safe, _view.get_viewport().get_visible_rect().size)
+		var top := b.position.y
+		var hh := b.size.y
 		_view.draw_line(Vector2(x, top + hh * 0.2), Vector2(x, (r.nitro as Rect2).position.y - hh * 0.04), INK_FAINT, maxf(hh * 0.004, 1.0))
 		var size := roundi(hh * 0.12)
 		var y := top + hh * 0.5 + size * 0.35
-		var safe := Mobile.safe_rect(_view.get_viewport())
 		_view.draw_string(HUD_FONT, Vector2(safe.position.x + hh * 0.08, y), "<", HORIZONTAL_ALIGNMENT_LEFT, -1, size,
 			INK_DIM if held.has("half_l") else INK_FAINT)
 		_view.draw_string(HUD_FONT, Vector2(safe.end.x - hh * 0.08 - size * 0.6, y), ">", HORIZONTAL_ALIGNMENT_LEFT, -1, size,
@@ -363,8 +383,9 @@ func _hint(zone: Rect2, text: String) -> void:
 ## from the origin, a centre tick and a knob where the thumb is.
 func _slider(f: Dictionary) -> void:
 	var travel := _travel()
-	var h := _view.get_viewport().get_visible_rect().size.y
-	var y := h * 0.72
+	var win := _view.get_viewport().get_visible_rect().size
+	var h := Mobile.layout_height(win)
+	var y := (win.y - h) * 0.5 + h * 0.72
 	var o := float(f.origin)
 	var w := maxf(h * 0.006, 2.0)
 	_view.draw_line(Vector2(o - travel, y), Vector2(o + travel, y), INK_DIM, w)

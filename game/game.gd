@@ -469,7 +469,7 @@ var _display_t: float = 0.0
 ## keep the fixed sizes their baselines were made with: 9 px, 20 px at scale 2.
 func default_glyph_px() -> int:
 	if Mobile.active():
-		return Mobile.glyph_px(get_viewport().get_visible_rect().size.y, phone_rows())
+		return Mobile.glyph_px(phone_layout_h(), phone_rows())
 	if _scripted:
 		return RETINA_GLYPH_PX if AsciiControls.display_scale() >= 2.0 else AsciiSettings.new().glyph_px
 	return glyph_default_for(OS.has_feature("web"), AsciiControls.display_scale(), DisplayServer.screen_get_size().y)
@@ -516,7 +516,7 @@ static func scripted_run() -> bool:
 func _on_glyph_size_changed(px: int) -> void:
 	if Mobile.active():
 		# A keyboard on the phone: kept as rows, like the menu's GLYPH SIZE.
-		set_phone_rows(roundi(get_viewport().get_visible_rect().size.y / float(px)))
+		set_phone_rows(roundi(phone_layout_h() / float(px)))
 		return
 	if px == default_glyph_px():
 		audio.set_glyph_choice(0, 1.0)
@@ -670,12 +670,12 @@ func _unhandled_input(event: InputEvent) -> void:
 # --- phone (Mobile.active()) ---------------------------------------------------------
 
 ## Phone layout and input: touch (from the mouse with --mobile), tilt, the
-## touch buttons, text sized from the window height, the race standing at the
+## touch buttons, text sized from the layout height, the race standing at the
 ## top (the buttons take the bottom corners).
 func _setup_mobile() -> void:
 	if not Mobile.device():
 		Input.emulate_touch_from_mouse = true
-	AsciiControls.ui_scale_override = Mobile.ui_scale(get_viewport().get_visible_rect().size.y)
+	AsciiControls.ui_scale_override = Mobile.ui_scale(phone_layout_h())
 	controls.apply_scale()
 	panel.apply_scale()
 	nitro_hud.race_top = true
@@ -733,10 +733,16 @@ func set_phone_rows(rows: int) -> void:
 		renderer.settings.glyph_px = _display_default
 
 
-## Phone: the window height sets the text scale and the glyph size (rotation,
-## split screen).
+## Phone: the height the sizes are measured on (Mobile.layout_height: the
+## window height at 16:9 and wider, less on a squarer window).
+func phone_layout_h() -> float:
+	return Mobile.layout_height(get_viewport().get_visible_rect().size)
+
+
+## Phone: the layout height sets the text scale and the glyph size (rotation,
+## split screen, folding and unfolding a foldable).
 func _check_mobile_display() -> void:
-	var k := Mobile.ui_scale(get_viewport().get_visible_rect().size.y)
+	var k := Mobile.ui_scale(phone_layout_h())
 	if not is_equal_approx(k, AsciiControls.ui_scale_override):
 		AsciiControls.ui_scale_override = k
 		controls.apply_scale()

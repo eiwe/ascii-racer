@@ -81,6 +81,8 @@ var _opponent_at_open: int = 0
 var page: int = 1
 ## Phone: the frame rate over the last seconds of racing before the menu opened.
 var _fps_text: String = ""
+## Phone: the window size the menu's glyph size was set for.
+var _phone_win: Vector2 = Vector2.ZERO
 ## Phone: [cell rect, item index, value x, bar width] per row, from the last draw.
 var _hits: Array = []
 
@@ -100,6 +102,7 @@ func open(reel: bool) -> void:
 	_opponent_at_open = audio.opponent_level
 	if Mobile.active():
 		renderer.settings.glyph_px = phone_menu_px()
+		_phone_win = renderer.get_viewport().get_visible_rect().size
 		_fps_text = ""
 		var tc: Node = game.get("touch")
 		if tc != null:
@@ -169,6 +172,15 @@ func _process(delta: float) -> void:
 	if not is_open:
 		return
 	_t += delta
+	# Phone: the window changed (folding, rotation) while open: the menu's size
+	# for the new window.
+	if Mobile.active():
+		var win := renderer.get_viewport().get_visible_rect().size
+		if win != _phone_win:
+			_phone_win = win
+			var px := phone_menu_px()
+			if renderer.settings.glyph_px != px:
+				renderer.settings.glyph_px = px
 	# Held direction repeats (keys and stick).
 	if _hold_dir != Vector2i.ZERO:
 		_hold_t += delta
@@ -390,7 +402,7 @@ func _draw() -> void:
 	var row_h := 6 if big else (PHONE_ROW_H if Mobile.active() else 2)
 	_hits.clear()
 	var content_w := label_w + 4 + value_w
-	var tpix := Vector2i(2, 1) if AsciiLogo.mini_width(title, Vector2i(2, 1), 1) <= content_w and ov.rows >= 50 else Vector2i.ONE
+	var tpix := Vector2i(2, 1) if AsciiLogo.mini_width(title, Vector2i(2, 1), 1) <= content_w and ov.rows * Mobile.layout_share(renderer) >= 50 else Vector2i.ONE
 	var title_w := AsciiLogo.mini_width(title, tpix, 1 if tpix.x > 1 else 0)
 	var w := maxi(content_w, title_w) + 8
 	var h := 5 * tpix.y + 3 + n * row_h + 3
@@ -483,11 +495,12 @@ func _draw() -> void:
 
 
 ## Phone: the glyph size while the menu is open, so its rows (title, items,
-## hint) fill about the window height; never smaller than the driving size.
+## hint) fill about the layout height (Mobile.layout_height: the window
+## height at 16:9 and wider); never smaller than the driving size.
 func phone_menu_px() -> int:
 	# The panel's rows (title 5, gaps, the items, hint) and its two edge rules.
 	var need := 5 + 3 + items.size() * PHONE_ROW_H + 3 + 2
-	var h := renderer.get_viewport().get_visible_rect().size.y
+	var h := Mobile.layout_height(renderer.get_viewport().get_visible_rect().size)
 	var driving_px: int = game.default_glyph_px() if game.has_method("default_glyph_px") else renderer.settings.glyph_px
 	return clampi(floori(h / float(need)), driving_px, 64)
 
@@ -543,7 +556,8 @@ func phone_note(it: int) -> String:
 		Item.CAMERA:
 			return "the view races start in"
 		Item.GLYPH:
-			return "%d rows on the screen" % game.phone_rows()
+			# The setting counts rows on the layout height; a squarer screen shows more.
+			return "%d rows on the screen" % roundi(game.phone_rows() / Mobile.layout_share(renderer))
 		Item.FLIP:
 			return "if tilting right steers left"
 		Item.LEVEL:

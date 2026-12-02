@@ -180,7 +180,12 @@ func narrowness() -> float:
 		vs = Vector2(renderer.output_size) # the window, not the level display's over-sized grid
 	if vs.y <= 0.0:
 		return 0.0
-	return clampf((AUTO_WIDE_ASPECT - vs.x / vs.y) / (AUTO_WIDE_ASPECT - AUTO_REF_ASPECT), 0.0, AUTO_NARROW_MAX)
+	var aspect := vs.x / vs.y
+	if Mobile.active():
+		# The phone widens a window narrower than 16:9 to 16:9's side view
+		# (_apply_size), so AUTO frames it as 16:9.
+		aspect = maxf(aspect, AUTO_REF_ASPECT)
+	return clampf((AUTO_WIDE_ASPECT - aspect) / (AUTO_WIDE_ASPECT - AUTO_REF_ASPECT), 0.0, AUTO_NARROW_MAX)
 
 
 func _apply_size(n: float) -> void:
@@ -188,7 +193,8 @@ func _apply_size(n: float) -> void:
 		zoom_factor = ZOOM_STEPS[clampi(zoom_choice - 1, 0, ZOOM_STEPS.size() - 1)]
 	else:
 		zoom_factor = minf(1.0 + n * AUTO_ASPECT_ZOOM, AUTO_ZOOM_MAX)
-	size = ZOOM_LEVELS[zoom_index] * zoom_factor
+	# Phone, window narrower than 16:9: as much to the sides as at 16:9 (1 elsewhere).
+	size = ZOOM_LEVELS[zoom_index] * zoom_factor * Mobile.view_widen(self)
 
 
 func _target_vel() -> Vector3:
